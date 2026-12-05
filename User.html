@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CalPoint — Free Fire Point Table</title>
+<style>
+:root{--bg:#f4f6fb;--ink:#20263a;--muted:#7b8498;--purple:#6654d9;--line:#e8eaf2;--white:#fff}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif}
+.app{max-width:760px;margin:auto;min-height:100vh;padding-bottom:32px}.top{background:linear-gradient(120deg,#5545c7,#8878ef);color:#fff;padding:22px 17px 25px;border-radius:0 0 24px 24px}
+.brand{display:flex;align-items:center;gap:11px}.mark{width:43px;height:43px;border-radius:14px;background:#fff;color:var(--purple);display:grid;place-items:center;font-size:22px;font-weight:900}.brand h1{font-size:21px;margin:0}.brand p{font-size:12px;margin:2px 0 0;opacity:.85}
+.hero{margin-top:22px}.hero small{font-size:11px;letter-spacing:1px;font-weight:800;opacity:.85}.hero h2{font-size:23px;margin:4px 0}.hero p{margin:0;font-size:13px;opacity:.85}
+main{padding:16px 13px}.toolbar{display:flex;gap:9px;align-items:center;margin-bottom:13px}.toolbar select{flex:1}.refresh{border:0;background:#eeeaff;color:var(--purple);padding:11px 13px;border-radius:11px;font-weight:800}
+select{border:1px solid #e0e3ed;background:#fff;border-radius:11px;padding:11px;color:var(--ink);font:inherit}
+.card{background:#fff;border:1px solid var(--line);border-radius:17px;padding:14px;margin-bottom:13px;box-shadow:0 8px 24px rgba(31,39,70,.06)}
+.title{font-size:16px;font-weight:850;margin:0 0 10px}.meta{font-size:12px;color:var(--muted);margin-top:-5px;margin-bottom:12px}
+
+/* ENLARGED POINT TABLE */
+.cover{border-radius:12px;overflow:hidden;background:#f1efff;min-height:350px;display:grid;place-items:center;color:var(--muted);font-size:12px}
+.cover img{display:none;width:100%;height:auto;min-height:350px;max-height:850px;object-fit:contain}
+
+.table-scroll{overflow:auto}table{width:100%;border-collapse:collapse;min-width:500px}th,td{padding:11px 8px;border-bottom:1px solid var(--line);text-align:center;font-size:12px}th{background:#f8f7ff;color:#737b90;font-size:11px}td:first-child,th:first-child{text-align:left}.rank{font-weight:900;color:var(--purple)}.teamname{font-weight:750}.total{font-weight:900;color:var(--purple)}
+.empty{padding:27px 12px;text-align:center;color:var(--muted);font-size:13px}.state{font-size:12px;color:var(--muted);margin:9px 2px;min-height:17px}.foot{text-align:center;color:var(--muted);font-size:11px;padding:10px}
+@media(max-width:420px){
+.top{padding:19px 15px 22px}
+.card{padding:12px}
+.cover{min-height:300px}
+.cover img{min-height:300px;max-height:850px}
+}
+</style></head>
+<body><div class="app">
+<header class="top"><div class="brand"><div class="mark">C</div><div><h1>CalPoint</h1><p>Free Fire Tournament Point Table</p></div></div><div class="hero"><small>LIVE TOURNAMENT STANDINGS</small><h2 id="tournamentTitle">Pro League</h2><p>ম্যাচের পয়েন্ট টেবিল দেখো</p></div></header>
+<main>
+<div class="toolbar"><select id="matchSelect" aria-label="Select match"><option value="Match 01">Match 01</option><option value="Match 02">Match 02</option><option value="Match 03">Match 03</option><option value="Overall">Overall</option></select><button class="refresh" id="refresh">↻ Refresh</button></div>
+
+<section class="card">
+<h3 class="title" id="tableTitle">PRO LEAGUE — POINT TABLE</h3>
+<div class="meta" id="updated">পয়েন্ট টেবিল লোড হচ্ছে…</div>
+<div class="cover">
+<span id="coverEmpty">Admin এখনো কোনো Cover Image প্রকাশ করেনি</span>
+<img id="coverImage" alt="Tournament point table cover">
+</div>
+</section>
+
+<div class="state" id="status">Connecting to Firebase…</div>
+</main>
+<div class="foot">CalPoint · Tournament standings</div></div>
+
+<script type="module">
+import {initializeApp} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import {getDatabase,ref,onValue} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
+
+/* Use the SAME Firebase web app config as CalAdmin. */
+const firebaseConfig={apiKey:"AIzaSyDbB45J3nT4IzbjiYmperfRTWeSy-vs62s",authDomain:"calpoint-625b5.firebaseapp.com",databaseURL:"https://calpoint-625b5-default-rtdb.firebaseio.com",projectId:"calpoint-625b5",storageBucket:"calpoint-625b5.firebasestorage.app",messagingSenderId:"706066899391",appId:"1:706066899391:web:e877a4cc0523aff271c10a"};
+
+const configured=true;
+const $=id=>document.getElementById(id);
+let stop=null;
+
+function render(data){
+data=data||{};
+$("tournamentTitle").textContent=data.tournament||"Pro League";
+$("tableTitle").textContent=data.title||"PRO LEAGUE — POINT TABLE";
+
+const img=$("coverImage");
+if(data.coverUrl){
+img.src=data.coverUrl;
+img.style.display="block";
+$("coverEmpty").style.display="none";
+}else{
+img.removeAttribute("src");
+img.style.display="none";
+$("coverEmpty").style.display="block";
+}
+
+$("updated").textContent=data.updatedAt?`Last updated: ${new Date(data.updatedAt).toLocaleString()}`:"Admin থেকে প্রকাশিত তথ্য";
+}
+
+function showDemo(){
+const saved=localStorage.getItem("caladmin-preview");
+if(saved){
+try{
+render(JSON.parse(saved));
+$("status").textContent="Local preview data · Not live from Firebase";
+}catch{}
+}else{
+$("status").textContent="Connecting to Firebase…";
+}
+}
+
+function connect(){
+if(!configured){showDemo();return}
+try{
+const app=initializeApp(firebaseConfig);
+const db=getDatabase(app);
+const selected=$("matchSelect").value;
+if(stop)stop();
+stop=onValue(ref(db,"publishedPointTables/"+selected.replace(/[^a-zA-Z0-9_-]/g,"_")),snap=>{
+if(snap.exists()){
+render(snap.val());
+$("status").textContent="● Live updates from Firebase";
+}else{
+render({});
+$("status").textContent="এই ম্যাচের জন্য Admin এখনো কিছু Publish করেনি।";
+}
+},err=>{
+$("status").textContent="ডেটা লোড হয়নি: "+err.message
+});
+}catch(e){
+$("status").textContent="Firebase setup error: "+e.message
+}
+}
+
+$("matchSelect").addEventListener("change",connect);
+$("refresh").onclick=connect;
+connect();
+</script></body></html>
